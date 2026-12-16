@@ -1,0 +1,26 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Frontend (apps/web)
+apps/web/node_modules/
+apps/web/dist/
+
+# Local experiment data & large traces
+experiments/results/*.db
+experiments/results/*.sqlite
+experiments/results/*.jsonl
+experiments/results/*.parquet
+research/datasets/raw/
+
+# OS & Editors
+.DS_Store
+Thumbs.db
+.vscode/*.log
