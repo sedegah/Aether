@@ -1,0 +1,54 @@
+[project]
+name = "aether"
+version = "0.1.0"
+description = "AETHER — Software-defined computer architecture research platform for RISC-V, memory systems, and AI accelerators."
+readme = "README.md"
+requires-python = ">=3.12"
+license = { text = "MIT" }
+dependencies = [
+    "fastapi>=0.115.0",
+    "numpy>=2.1.0",
+    "pydantic>=2.10.0",
+    "pydantic-settings>=2.6.0",
+    "pyyaml>=6.0.2",
+    "sqlalchemy>=2.0.36",
+    "uvicorn[standard]>=0.32.0",
+]
+
+[project.optional-dependencies]
+postgres = [
+    "alembic>=1.14.0",
+    "psycopg[binary]>=3.2.0",
+]
+perf = [
+    "numba>=0.60.0",
+]
+dev = [
+    "httpx>=0.28.0",
+    "mypy>=1.13.0",
+    "pytest>=8.3.0",
+    "pytest-cov>=6.0.0",
+    "ruff>=0.8.0",
+    "types-pyyaml>=6.0.12",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-q --tb=short"
+
+[tool.mypy]
+python_version = "3.13"
+strict = true
+warn_unused_configs = true
+exclude = ["apps/web", ".venv"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.setuptools.packages.find]
+include = ["engine*", "shared*", "apps*"]

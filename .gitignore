@@ -24,3 +24,7 @@ research/datasets/raw/
 .DS_Store
 Thumbs.db
 .vscode/*.log
+
+# Internal planning
+docs/architecture/roadmap.md
+

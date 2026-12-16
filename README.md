@@ -16,10 +16,11 @@ No simulator code has been written yet; the repository currently establishes the
 
 | Document | Path | Purpose |
 | :--- | :--- | :--- |
-| **Technical Design Specification (`TDS-001`)** | [TDS-001-technical-design-specification.md](docs/specifications/TDS-001-technical-design-specification.md) | Objectives, functional/non-functional requirements, 6-engine module specs, processor models, mathematical & energy models, API contracts, verification & research methodology |
-| **Repository Structure (`ARCH-001`)** | [repository-structure.md](docs/architecture/repository-structure.md) | Canonical modular-monolith directory layout, dependency DAG rules, Git & reproducibility conventions |
-| **Implementation Roadmap & Acceptance Tests (`SPEC-002`)** | [roadmap-and-acceptance-tests.md](docs/specifications/roadmap-and-acceptance-tests.md) | Releases `0.1` $\to$ `1.0`, First 30 Days (Week 1–4) execution plan, falsifiable acceptance tests, and 8-item AETHER 1.0 checklist |
-| **Windows 11 Setup Guide (`TUT-001`)** | [dev-environment-windows.md](docs/tutorials/dev-environment-windows.md) | Lightweight native Windows 11 (Dell G7) setup using Python 3.13, `uv`, `pytest`, `mypy`, `ruff`, and optional validation tools |
+| **Technical Specification (`TDS-001`)** | [spec.md](docs/architecture/spec.md) | Objectives, requirements, 6-engine specs, execution models, API contracts, verification |
+| **Mathematical Foundations (`MATH-001`)** | [math.md](docs/architecture/math.md) | Two's complement, Iron Law, CPI decomposition, cache AMAT/3C, GEMM & quantization, systolic Roofline, analytical energy |
+| **Repository Structure (`ARCH-001`)** | [structure.md](docs/architecture/structure.md) | Modular-monolith layout and dependency boundaries |
+| **Windows Setup (`TUT-001`)** | [setup.md](docs/architecture/setup.md) | Local development environment setup |
+| **Architecture Decisions** | [adr-001-workload-ir.md](docs/decisions/adr-001-workload-ir.md) | Unified Workload IR & metric epistemology ADRs |
 
 ---
 
