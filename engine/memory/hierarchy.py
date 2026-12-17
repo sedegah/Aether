@@ -76,7 +76,11 @@ class MemoryHierarchy:
                     hit_level="DRAM",
                 )
             self.dram_bytes_moved += req.size
-            return MemoryResult(data=data, stall_cycles=self.config.ram_latency_cycles, hit_level="DRAM")
+            return MemoryResult(
+                data=data,
+                stall_cycles=max(0, self.config.ram_latency_cycles - 1),
+                hit_level="DRAM",
+            )
 
         hit_l1, dirty_l1 = l1.access(req.address, req.is_write)
         if hit_l1:

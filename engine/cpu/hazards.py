@@ -119,9 +119,7 @@ def detect_id_hazard(
     def _conflicts(rd: int) -> bool:
         if rd == 0:
             return False
-        return (id_instr.reads_rs1 and id_instr.rs1 == rd) or (
-            id_instr.reads_rs2 and id_instr.rs2 == rd
-        )
+        return (id_instr.reads_rs1 and id_instr.rs1 == rd) or (id_instr.reads_rs2 and id_instr.rs2 == rd)
 
     if id_ex.valid and id_ex.decoded is not None and id_ex.decoded.writes_rd:
         if id_ex.decoded.is_load and _conflicts(id_ex.decoded.rd):

@@ -306,6 +306,13 @@ class MultiCycleCPU(BaseCPU):
         return ev
 
 
+def _safe_disasm(word: int) -> str:
+    try:
+        return disassemble(word)
+    except Exception:
+        return f"0x{u32(word):08x}"
+
+
 class PipelinedCPU(BaseCPU):
     """5-stage in-order RISC-V pipeline (IF -> ID -> EX -> MEM -> WB)."""
 
@@ -319,7 +326,10 @@ class PipelinedCPU(BaseCPU):
             TwoBitBHTPredictor() if config.branch_predictor == "two_bit_bht" else StaticNotTakenPredictor()
         )
         self._mem_stall_rem = 0
+        self._pending_mem_wb: MEMWBLatch | None = None
         self._if_stall_rem = 0
+        self._pending_if_id: IFIDLatch | None = None
+        self._pending_if_next_pc: int | None = None
         self._halt_draining = False
 
     def step(self) -> CycleTraceEvent | None:
@@ -341,7 +351,7 @@ class PipelinedCPU(BaseCPU):
             "WB": self.mem_wb.pc if self.mem_wb.valid else None,
         }
         stage_disasm: dict[str, str | None] = {
-            "ID": disassemble(self.if_id.raw_word) if self.if_id.valid else None,
+            "ID": _safe_disasm(self.if_id.raw_word) if self.if_id.valid else None,
             "EX": disassemble(self.id_ex.decoded) if (self.id_ex.valid and self.id_ex.decoded) else None,
             "MEM": disassemble(self.ex_mem.decoded) if (self.ex_mem.valid and self.ex_mem.decoded) else None,
             "WB": disassemble(self.mem_wb.decoded) if (self.mem_wb.valid and self.mem_wb.decoded) else None,
@@ -364,27 +374,37 @@ class PipelinedCPU(BaseCPU):
             if wb_instr.writes_rd and wb_instr.rd != 0:
                 self.regs.write(wb_instr.rd, self.mem_wb.write_val)
                 reg_write = (wb_instr.rd, self.mem_wb.write_val)
+                # Preserve WB value for a frozen ID/EX consumer if MEM stalls this cycle
+                if self.id_ex.valid and self.id_ex.decoded is not None:
+                    if self.id_ex.decoded.reads_rs1 and self.id_ex.decoded.rs1 == wb_instr.rd:
+                        self.id_ex.rs1_val = self.mem_wb.write_val
+                    if self.id_ex.decoded.reads_rs2 and self.id_ex.decoded.rs2 == wb_instr.rd:
+                        self.id_ex.rs2_val = self.mem_wb.write_val
             self.counters.record_retired(wb_instr)
 
-        # If a previous MEM access is still stalling, freeze PC/IF_ID/ID_EX/EX_MEM and bubble MEM_WB
+        # If a previous MEM access is still stalling, count down before completing it
         if self._mem_stall_rem > 0:
             self._mem_stall_rem -= 1
             self.counters.memory_stalls += 1
-            self.mem_wb = MEMWBLatch(valid=False)
-            ev = CycleTraceEvent(
-                cycle=self.counters.sim_cycles,
-                stages=stage_pcs,
-                disasm=stage_disasm,
-                stalled=True,
-                reg_write=reg_write,
-            )
-            if self.capture_trace:
-                self.trace.append(ev)
-            return ev
+            if self._mem_stall_rem > 0:
+                self.mem_wb = MEMWBLatch(valid=False)
+                ev = CycleTraceEvent(
+                    cycle=self.counters.sim_cycles,
+                    stages=stage_pcs,
+                    disasm=stage_disasm,
+                    stalled=True,
+                    reg_write=reg_write,
+                )
+                if self.capture_trace:
+                    self.trace.append(ev)
+                return ev
 
         # 2. MEM Stage
         next_mem_wb = MEMWBLatch(valid=False)
-        if self.ex_mem.valid and self.ex_mem.decoded is not None:
+        if self._pending_mem_wb is not None:
+            next_mem_wb = self._pending_mem_wb
+            self._pending_mem_wb = None
+        elif self.ex_mem.valid and self.ex_mem.decoded is not None:
             mem_instr = self.ex_mem.decoded
             if mem_instr.is_load or mem_instr.is_store:
                 size = _mem_width(mem_instr.mnemonic)
@@ -404,8 +424,10 @@ class PipelinedCPU(BaseCPU):
                         )
                     )
                     wb_val = 0
+                completed = MEMWBLatch(valid=True, pc=self.ex_mem.pc, decoded=mem_instr, write_val=wb_val)
                 if mres.stall_cycles > 0:
                     self._mem_stall_rem = mres.stall_cycles
+                    self._pending_mem_wb = completed
                     self.counters.memory_stalls += 1
                     self.mem_wb = MEMWBLatch(valid=False)
                     ev = CycleTraceEvent(
@@ -418,7 +440,7 @@ class PipelinedCPU(BaseCPU):
                     if self.capture_trace:
                         self.trace.append(ev)
                     return ev
-                next_mem_wb = MEMWBLatch(valid=True, pc=self.ex_mem.pc, decoded=mem_instr, write_val=wb_val)
+                next_mem_wb = completed
             else:
                 next_mem_wb = MEMWBLatch(
                     valid=True, pc=self.ex_mem.pc, decoded=mem_instr, write_val=self.ex_mem.alu_result
@@ -441,8 +463,9 @@ class PipelinedCPU(BaseCPU):
                 forwarding_events.append(fwd2)
 
             alu_out = eval_alu(ex_instr, self.id_ex.pc, v1, v2)
+            ex_result = u32(self.id_ex.pc + 4) if ex_instr.mnemonic == Mnemonic.JALR else alu_out
             next_ex_mem = EXMEMLatch(
-                valid=True, pc=self.id_ex.pc, decoded=ex_instr, alu_result=alu_out, rs2_val=v2
+                valid=True, pc=self.id_ex.pc, decoded=ex_instr, alu_result=ex_result, rs2_val=v2
             )
 
             if ex_instr.is_branch:
@@ -466,7 +489,8 @@ class PipelinedCPU(BaseCPU):
             flushed = True
             self._halt_draining = False
             self._if_stall_rem = 0
-            # Count flushed speculative slots currently in IF/ID and ID/EX (up to 2)
+            self._pending_if_id = None
+            self._pending_if_next_pc = None
             flush_slots = (1 if self.if_id.valid else 0) + 1
             self.counters.control_flushes += flush_slots
             self.mem_wb = next_mem_wb
@@ -522,22 +546,32 @@ class PipelinedCPU(BaseCPU):
                 self._if_stall_rem -= 1
                 self.counters.memory_stalls += 1
                 stalled = True
+                if self._if_stall_rem == 0 and self._pending_if_id is not None:
+                    next_if_id = self._pending_if_id
+                    if self._pending_if_next_pc is not None:
+                        self.pc = self._pending_if_next_pc
+                    self._pending_if_id = None
+                    self._pending_if_next_pc = None
+                    stalled = False
             else:
                 fetch_pc = self.pc
                 fres = self.memory.access(MemoryAccess(fetch_pc, 4, False, source="IF"))
+                pred_taken, pred_target = self.predictor.predict(fetch_pc)
+                fetched = IFIDLatch(
+                    valid=True,
+                    pc=fetch_pc,
+                    raw_word=fres.data,
+                    pred_taken=pred_taken,
+                    pred_target=pred_target,
+                )
                 if fres.stall_cycles > 0:
                     self._if_stall_rem = fres.stall_cycles
+                    self._pending_if_id = fetched
+                    self._pending_if_next_pc = pred_target
                     self.counters.memory_stalls += 1
                     stalled = True
                 else:
-                    pred_taken, pred_target = self.predictor.predict(fetch_pc)
-                    next_if_id = IFIDLatch(
-                        valid=True,
-                        pc=fetch_pc,
-                        raw_word=fres.data,
-                        pred_taken=pred_taken,
-                        pred_target=pred_target,
-                    )
+                    next_if_id = fetched
                     self.pc = pred_target
 
         # Commit all pipeline latches on the clock edge

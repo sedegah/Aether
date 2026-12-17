@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from enum import Enum, IntEnum
+from enum import IntEnum, StrEnum
 
 MASK32 = 0xFFFF_FFFF
 
@@ -41,7 +41,7 @@ class Opcode(IntEnum):
     SYSTEM = 0b1110011
 
 
-class InstrFormat(str, Enum):
+class InstrFormat(StrEnum):
     R = "R"
     I = "I"
     S = "S"
@@ -50,7 +50,7 @@ class InstrFormat(str, Enum):
     J = "J"
 
 
-class Mnemonic(str, Enum):
+class Mnemonic(StrEnum):
     # RV32I R-type
     ADD = "add"
     SUB = "sub"

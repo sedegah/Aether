@@ -2,50 +2,57 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
-from enum import Enum
+from datetime import UTC, datetime
+from enum import StrEnum
 from typing import Literal
 
 from pydantic import BaseModel, Field
 
 
-class CpuModel(str, Enum):
+class CpuModel(StrEnum):
     SINGLE_CYCLE = "single_cycle"
     MULTI_CYCLE = "multi_cycle"
     PIPELINE = "pipeline"
 
 
-class ReplacementPolicy(str, Enum):
+class ReplacementPolicy(StrEnum):
     LRU = "lru"
     FIFO = "fifo"
     RANDOM = "random"
 
 
-class WritePolicy(str, Enum):
+class WritePolicy(StrEnum):
     WRITE_BACK = "write_back"
     WRITE_THROUGH = "write_through"
 
 
-class Precision(str, Enum):
+class Precision(StrEnum):
     FP32 = "fp32"
     FP16 = "fp16"
     INT8 = "int8"
 
 
-class WorkloadKind(str, Enum):
+class WorkloadKind(StrEnum):
     MATMUL = "matmul"
     MLP = "mlp"
     ASSEMBLY = "assembly"
 
 
-class Dataflow(str, Enum):
+class FidelityLevel(StrEnum):
+    L1_FUNCTIONAL = "L1_functional"
+    L2_TIMING_AWARE = "L2_timing_aware"
+    L3_MICROARCHITECTURAL = "L3_microarchitectural"
+    L4_HARDWARE_VALIDATED = "L4_hardware_validated"
+
+
+class Dataflow(StrEnum):
     OUTPUT_STATIONARY = "output_stationary"
     WEIGHT_STATIONARY = "weight_stationary"
 
 
 class CacheConfig(BaseModel):
     enabled: bool = True
-    capacity_bytes: int = Field(default=4096, ge=64)
+    capacity_bytes: int = Field(default=4096, ge=16)
     line_size_bytes: int = Field(default=32, ge=4)
     associativity: int = Field(default=2, ge=1)
     hit_latency_cycles: int = Field(default=1, ge=1)
@@ -178,6 +185,17 @@ class HostMetrics(BaseModel):
     sim_kips: float
 
 
+class ReproducibilityMeta(BaseModel):
+    engine_version: str = "0.1.0"
+    git_commit: str = "unknown"
+    seed: int = 42
+    fidelity_level: FidelityLevel
+    assumptions: list[str] = Field(default_factory=list)
+    validation_references: list[str] = Field(
+        default_factory=lambda: ["RISC-V Spike (ISA)", "NumPy (GEMM)", "Horowitz 45nm (Energy)"]
+    )
+
+
 class CycleTraceEvent(BaseModel):
     cycle: int
     stages: dict[str, int | None]
@@ -190,12 +208,30 @@ class CycleTraceEvent(BaseModel):
 
 class ExperimentResult(BaseModel):
     id: str
-    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     manifest_hash: str
     config: ExperimentConfig
+    reproducibility: ReproducibilityMeta
     simulated: SimulatedMetrics
     accelerator: AcceleratorMetrics | None = None
     energy: EnergyEstimate
     accuracy: AccuracyMetrics | None = None
     host: HostMetrics
     trace: list[CycleTraceEvent] = Field(default_factory=list)
+
+
+class DseRequest(BaseModel):
+    name: str = "cache-dse-sweep"
+    base_config: ExperimentConfig = Field(default_factory=ExperimentConfig)
+    l1d_sizes: list[int] = Field(default_factory=lambda: [1024, 4096, 16384])
+    associativities: list[int] = Field(default_factory=lambda: [1, 2, 4])
+    replacements: list[ReplacementPolicy] = Field(
+        default_factory=lambda: [ReplacementPolicy.LRU, ReplacementPolicy.FIFO]
+    )
+    precisions: list[Precision] = Field(default_factory=lambda: [Precision.INT8])
+
+
+class DseResponse(BaseModel):
+    total_runs: int
+    results: list[ExperimentResult]
+    pareto_ids: list[str]

@@ -1,30 +1,83 @@
-# Python
+# ==============================================================================
+# AETHER — Airtight .gitignore
+# ==============================================================================
+
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Python & Virtual Environments
 .venv/
+venv/
+env/
 __pycache__/
 *.py[cod]
+*$py.class
+*.so
 *.egg-info/
+*.egg
+dist/
+build/
+.eggs/
+pip-wheel-metadata/
+
+# Testing, Linting & Type Checking
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
 .coverage
+.coverage.*
+coverage.xml
 htmlcov/
+.tox/
+.nox/
 
-# Frontend (apps/web)
-apps/web/node_modules/
-apps/web/dist/
-
-# Local experiment data & large traces
-experiments/results/*.db
-experiments/results/*.sqlite
+# Local Databases, Traces & Large Research Artifacts
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
 experiments/results/*.jsonl
 experiments/results/*.parquet
 research/datasets/raw/
+*.vcd
+*.fst
+
+# Frontend (React / Vite / Vitest / Node)
+node_modules/
+apps/web/node_modules/
+apps/web/dist/
+apps/web/coverage/
+apps/web/.vite/
+*.tsbuildinfo
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# Future Hardware / RTL (Verilator / Vivado / Yosys)
+obj_dir/
+*.jou
+*.log
+*.str
+*.bit
+
+# Internal Planning & Local Commands
+docs/architecture/roadmap.md
+commands.md
 
 # OS & Editors
 .DS_Store
 Thumbs.db
-.vscode/*.log
-
-# Internal planning
-docs/architecture/roadmap.md
-
+Desktop.ini
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.idea/
+*.swp
+*.swo
+*~
